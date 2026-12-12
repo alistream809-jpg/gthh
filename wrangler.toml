@@ -1,0 +1,26 @@
+name = "yourai-config"
+main = "worker/index.js"
+compatibility_date = "2025-01-01"
+
+# ---- Uygulamanın uzaktan okuduğu ayarlar ----
+# Burayı değiştirip GitHub'a kaydet (commit) → otomatik yayınlanır → uygulama bir sonraki açılışta uygular.
+# APK'yı yeniden derlemene gerek YOKTUR. Gizli bilgi (API anahtarı, şifre) buraya YAZMA: herkes okuyabilir.
+[vars.app]
+# Asistanın tüm sohbetlerde uyacağı ek talimatlar (boş bırakabilirsin).
+system_prompt = """
+Cevaplarında samimi ama profesyonel ol.
+Kod yazarken her zaman modern ve sade tasarım kullan.
+"""
+
+# Boş bırakırsan uygulamadaki model ayarı kullanılır. Örn: "gemini-2.5-pro"
+model = ""
+
+# Ana ekranda gösterilecek duyuru (boş = gösterilmez).
+announcement = ""
+
+# Hızlı öneri düğmeleri. Biçim: "Düğme adı|Gönderilecek mesaj". Boş liste = uygulamadaki varsayılanlar.
+chips = [
+  "Görsel oluştur|Gün batımında neon ışıklı fütüristik bir şehir fotoğrafı oluştur.",
+  "Büyük kod projesi|Bana modern tasarımlı, animasyonlu bir oyun (HTML tek dosya) yaz ve dosya olarak oluştur.",
+  "Derin araştırma|Yapay zekâdaki en son gelişmeleri birden çok kaynaktan araştır ve kaynaklarıyla özetle.",
+]
