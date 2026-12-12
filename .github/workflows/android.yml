@@ -1,0 +1,97 @@
+name: Build YourAI APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'wrangler.toml', 'worker/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: google-services.json kontrolü
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "google-services.json bulundu: Google girişi aktif olacak."
+          else
+            echo "::warning::app/google-services.json yok, Google girişi çalışmaz."
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          gradle assembleDebug 2>&1 | tee build.log
+
+      # Derleme patlarsa yalnızca hata satırlarını özet sayfasında (Summary) göster.
+      - name: Hataları göster
+        if: failure()
+        run: |
+          {
+            echo '## Derleme hataları'
+            echo '```'
+            grep -E '^e: |What went wrong|error:' -A3 build.log | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^e: ' build.log | head -30 | while read -r l; do echo "::error::$l"; done
+
+      - name: Decode release keystore (optional)
+        if: env.KEYSTORE_B64 != ''
+        run: echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/release.jks"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_FILE: ${{ env.KEYSTORE_B64 != '' && format('{0}/release.jks', github.workspace) || '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_FILE" ]; then unset KEYSTORE_FILE; fi
+          gradle assembleRelease --stacktrace
+
+      - name: APK dosyalarını hazırla
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/YourAI-debug.apk
+          cp app/build/outputs/apk/release/*.apk dist/YourAI-release.apk
+
+      - name: Upload APKs (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: YourAI-apk
+          path: dist/*.apk
+
+      # Her push'ta otomatik GitHub Release: telefondan Releases sayfasından indirilir.
+      # v1.3.0 gibi bir etiket gönderirsen normal sürüm, aksi halde build-N adıyla ön sürüm olur.
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('YourAI build {0}', github.run_number) }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          files: |
+            dist/YourAI-debug.apk
+            dist/YourAI-release.apk
